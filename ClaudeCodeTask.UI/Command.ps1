@@ -32,8 +32,10 @@ function Normalize-CctTokens {
 #   bool 选项：--json / --dry-run。
 #   -i 带值选项：-i <会话 ID>（run 的会话 ID 直达），'--id' 为长格式别名。
 # 调用方保证 -h/--help 已在 Resolve 层截走，此处遇到其他未知选项抛错。
+# $Command 非空时校验选项归属：这三个选项由 list/find/run 共用同一解析器，
+# 不校验的话 `cct list -i abc` 会静默丢弃 ID、`cct run --json` 会静默忽略并照常启动。
 function Split-CctCommandArgs {
-    param([string[]]$Tokens)
+    param([string[]]$Tokens, [string]$Command = '')
     $opts = @{}
     $positional = [System.Collections.Generic.List[string]]::new()
     $i = 0
@@ -42,13 +44,21 @@ function Split-CctCommandArgs {
         $t = $list[$i]
         if ($t.StartsWith('-')) {
             switch ($t.ToLowerInvariant()) {
-                '--json'    { $opts['Json'] = $true; $i++; break }
-                '--dry-run' { $opts['DryRun'] = $true; $i++; break }
+                '--json'    {
+                    if ($Command -and $Command -notin @('list', 'find')) { throw "选项 $t 不能用于 cct $Command（仅 list / find 支持，用 cct $Command -h 查看帮助）" }
+                    $opts['Json'] = $true; $i++; break
+                }
+                '--dry-run' {
+                    if ($Command -and $Command -ne 'run') { throw "选项 $t 不能用于 cct $Command（仅 run 支持，用 cct $Command -h 查看帮助）" }
+                    $opts['DryRun'] = $true; $i++; break
+                }
                 '-i'        {
+                    if ($Command -and $Command -ne 'run') { throw "选项 $t 不能用于 cct $Command（仅 run 支持，用 cct $Command -h 查看帮助）" }
                     if ($i + 1 -ge $list.Count) { throw 'cct run -i 需要一个会话 ID 值（用 cct run -h 查看帮助）' }
                     $opts['Id'] = $list[$i + 1]; $i += 2; break
                 }
                 '--id'      {
+                    if ($Command -and $Command -ne 'run') { throw "选项 $t 不能用于 cct $Command（仅 run 支持，用 cct $Command -h 查看帮助）" }
                     if ($i + 1 -ge $list.Count) { throw 'cct run -i 需要一个会话 ID 值（用 cct run -h 查看帮助）' }
                     $opts['Id'] = $list[$i + 1]; $i += 2; break
                 }
@@ -129,7 +139,7 @@ function Invoke-CctList {
         [string]$ConfigPath = (Join-Path $env:USERPROFILE '.cct\config.json'),
         [string[]]$ExcludePatterns = $null
     )
-    $parsed = Split-CctCommandArgs -Tokens @($Tokens)
+    $parsed = Split-CctCommandArgs -Tokens @($Tokens) -Command 'list'
     $filter = $parsed.Arguments -join ' '
     $cfg = Get-CctConfig -Path $ConfigPath
     if ($null -eq $ExcludePatterns) { $ExcludePatterns = $cfg.excludePathPatterns }
@@ -148,7 +158,7 @@ function Invoke-CctFind {
         [string]$ConfigPath = (Join-Path $env:USERPROFILE '.cct\config.json'),
         [string[]]$ExcludePatterns = $null
     )
-    $parsed = Split-CctCommandArgs -Tokens @($Tokens)
+    $parsed = Split-CctCommandArgs -Tokens @($Tokens) -Command 'find'
     if ($parsed.Arguments.Count -eq 0) { throw 'cct find 需要一个过滤词（用 cct find -h 查看帮助）' }
     return Invoke-CctList -Tokens @($Tokens) -Root $Root -ConfigPath $ConfigPath -ExcludePatterns $ExcludePatterns
 }
@@ -181,7 +191,7 @@ function Invoke-CctRun {
         [string]$ConfigPath = (Join-Path $env:USERPROFILE '.cct\config.json'),
         [string[]]$ExcludePatterns = $null
     )
-    $parsed = Split-CctCommandArgs -Tokens @($Tokens)
+    $parsed = Split-CctCommandArgs -Tokens @($Tokens) -Command 'run'
     $dryRun = [bool]$parsed.Options['DryRun']
 
     $cfg = Get-CctConfig -Path $ConfigPath

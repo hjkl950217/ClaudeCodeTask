@@ -3,6 +3,7 @@ BeforeAll {
     . "$PSScriptRoot\..\ClaudeCodeTask.UI\Data.ps1"
     . "$PSScriptRoot\..\ClaudeCodeTask.UI\Spinner.ps1"
     . "$PSScriptRoot\..\ClaudeCodeTask.UI\Launcher.ps1"
+    . "$PSScriptRoot\..\ClaudeCodeTask.UI\Command.ps1"
     . "$PSScriptRoot\..\ClaudeCodeTask.UI\Cct.ps1"
     $script:CctAnchorFileNames = @()   # 关闭项目根锚点归并：断言不依赖 %TEMP% 上层内容
     $script:tmp = Join-Path $env:TEMP ("cct_main_" + [guid]::NewGuid().ToString('N'))
@@ -34,6 +35,26 @@ Describe 'Invoke-CctMain 主流程（DryRun 注入）' {
     It '空任务列表打印提示不进界面（决策 28），且只打印一次' {
         $out = Invoke-CctMain -Tasks @() -ConfigPath $script:cfgPath -DryRun
         $out | Should -BeNullOrEmpty   # 提示走 Write-Host，不进返回值（第五轮修复：打印两次）
+    }
+}
+
+Describe 'cct 入口 → 子命令的 TTY 透传' {
+    It 'cct 把真实 TTY 状态传给子命令 handler（回归：曾恒为 $true，致 clear 非交互保护失效）' {
+        # 根因回归：Cct.ps1 曾写 `Invoke-CctCommand $inv.Name $inv.Tokens`，不传 -HasTty，
+        # 于是 Command.ps1 的默认 $true 生效，Clear.ps1 的 `-not $HasTty -and -not $Yes`
+        # 恒假 → 非交互环境落到 Read-Host，管道里的 y 会让 cct clear -cc 静默永久删除。
+        $script:entryTty = 'unset'
+        function Invoke-CctEntryProbe { param([string[]]$Tokens, [bool]$HasTty = $true) $script:entryTty = $HasTty }
+        $script:CctCommands['entryprobe'] = 'Invoke-CctEntryProbe'
+        try {
+            # 测试进程的 stdin 通常被重定向 → 期望透传 $false；若在真终端跑 Pester 则为 $true。
+            $expected = -not [Console]::IsInputRedirected
+            cct entryprobe
+            $script:entryTty | Should -Be $expected
+        } finally {
+            $script:CctCommands.Remove('entryprobe')
+            Remove-Item Function:Invoke-CctEntryProbe -ErrorAction SilentlyContinue
+        }
     }
 }
 

@@ -6,11 +6,11 @@ function Get-CctConfig {
     $default = [pscustomobject]@{
         launchCommand      = 'claude -c'
         resumeCommand      = 'claude --resume {sessionId}'
-        # 排除模式（通用，不含机器特定路径）：worktree 是工具临时区；
-        # Temp 是系统临时目录（探针/测试残留）。ConfigBackup 不默认排除——
-        # 目录名每台机器不一样且里面可能有真实任务（用户决策 2026-08-31）
-        excludePathPatterns = @('.claude/worktrees/', 'AppData\Local\Temp')
-        maxVisibleRows     = 0
+        # 排除模式（通用，不含机器特定路径）：Temp 是系统临时目录（探针/测试残留）。
+        # worktree 不在此列——数据层用硬编码正则 `\.claude[\\/]worktrees` 排除，
+        # 不依赖可配置项（正斜杠模式永远匹配不上 Windows 反斜杠路径）。
+        # ConfigBackup 不默认排除——目录名每台机器不一样且里面可能有真实任务（用户决策 2026-08-31）
+        excludePathPatterns = @('AppData\Local\Temp')
         minUserMessages    = 10
         # 查找/列出时是否包含「文件夹」条目：0 = 默认只显示有 sessionId 的会话（推荐）；
         # 1 = 显示文件夹类型，但「目录下已有可恢复会话时该目录由会话代表」——folder 头只在无

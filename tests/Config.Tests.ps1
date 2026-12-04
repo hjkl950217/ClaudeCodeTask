@@ -16,7 +16,6 @@ Describe 'Get-CctConfig' {
         $cfg.resumeCommand | Should -Be 'claude --resume {sessionId}'
         $cfg.excludePathPatterns | Should -Not -Contain 'ConfigBackup'
         $cfg.excludePathPatterns | Should -Contain 'AppData\Local\Temp'
-        $cfg.maxVisibleRows | Should -Be 0
         $cfg.minUserMessages | Should -Be 10
     }
     It '已存在的配置：读回用户修改值' {
@@ -25,7 +24,6 @@ Describe 'Get-CctConfig' {
   "launchCommand": "my-claude start",
   "resumeCommand": "my-claude resume {sessionId}",
   "excludePathPatterns": ["zzz"],
-  "maxVisibleRows": 20,
   "minUserMessages": 5
 }
 '@
@@ -33,7 +31,6 @@ Describe 'Get-CctConfig' {
         $cfg = Get-CctConfig -Path $script:cfgPath
         $cfg.launchCommand | Should -Be 'my-claude start'
         $cfg.minUserMessages | Should -Be 5
-        $cfg.maxVisibleRows | Should -Be 20
     }
     It '损坏的 JSON：返回默认值不抛异常' {
         [System.IO.File]::WriteAllText($script:cfgPath, '{broken', [System.Text.UTF8Encoding]::new($false))

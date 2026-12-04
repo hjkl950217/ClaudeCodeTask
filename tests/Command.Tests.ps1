@@ -296,9 +296,15 @@ Describe 'Invoke-CctList（list 命令：扫描 + 过滤）' {
         ($r | Where-Object Kind -eq 'Folder').Count | Should -Be 0
         ($r | Where-Object Kind -eq 'Session').Count | Should -BeGreaterThan 0
     }
+    It '-i 不能用于 list（选项归属校验，避免静默丢弃会话 ID）' {
+        { Invoke-CctList -Tokens @('-i', 'abc') -Root $script:projRoot -ConfigPath $script:cfgPath -ExcludePatterns $script:noExclude } | Should -Throw '*不能用于*'
+    }
+    It '--dry-run 不能用于 list（选项归属校验）' {
+        { Invoke-CctList -Tokens @('--dry-run') -Root $script:projRoot -ConfigPath $script:cfgPath -ExcludePatterns $script:noExclude } | Should -Throw '*不能用于*'
+    }
     It 'config includeFolderFind=1：session 优先——有会话目录不输出 folder 头，仅纯 folder 目录保留' {
         $cfg1 = Join-Path $script:tmp 'config_inc.json'
-        @{ launchCommand='x'; resumeCommand='x'; excludePathPatterns=@(); maxVisibleRows=0; minUserMessages=10; includeFolderFind=1 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfg1 -Encoding utf8
+        @{ launchCommand='x'; resumeCommand='x'; excludePathPatterns=@(); minUserMessages=10; includeFolderFind=1 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfg1 -Encoding utf8
         $r = @(Invoke-CctList -Root $script:projRoot -ConfigPath $cfg1 -ExcludePatterns $script:noExclude)
         # taskA/taskB 目录有 ≥10 会话 → 其 folder 头被 session 取代；纯 folder 目录 taskC 的 folder 头保留
         ($r | Where-Object { $_.Kind -eq 'Folder' -and $_.Path -eq $script:taskA }) | Should -BeNullOrEmpty
@@ -352,6 +358,17 @@ Describe 'Invoke-CctRun（run 命令：定位并启动）' {
             $r.Command | Should -Not -BeNullOrEmpty
             $r.Location | Should -Be $script:taskA
         } finally { Pop-Location }
+    }
+    It '--dry-run 不改变调用者的工作目录（演练必须无副作用）' {
+        Push-Location $script:origLoc
+        try {
+            $before = (Get-Location).Path
+            $null = Invoke-CctRun -Tokens @('调优', '--dry-run') -Root $script:projRoot -ConfigPath $script:cfgPath -ExcludePatterns $script:noExclude
+            (Get-Location).Path | Should -Be $before
+        } finally { Pop-Location }
+    }
+    It '--json 不能用于 run（选项归属校验，避免静默忽略后照常启动）' {
+        { Invoke-CctRun -Tokens @('调优', '--json') -Root $script:projRoot -ConfigPath $script:cfgPath -ExcludePatterns $script:noExclude } | Should -Throw '*不能用于*'
     }
     It '多会话匹配：列出候选并返回空（不自动启动）' {
         $r = Invoke-CctRun -Tokens @('taskA') -Root $script:projRoot -ConfigPath $script:cfgPath -ExcludePatterns $script:noExclude

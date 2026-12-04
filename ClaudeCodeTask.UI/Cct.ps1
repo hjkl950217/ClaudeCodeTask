@@ -50,7 +50,7 @@ function cct {
         'Help'        { foreach ($l in Get-CctHelpText) { Write-Host $l }; return }
         'CommandHelp' { foreach ($l in Get-CctHelpText -Command $inv.Command) { Write-Host $l }; return }
         'Version'     { foreach ($l in Get-CctVersion) { Write-Host $l }; return }
-        'Command'     { Invoke-CctCommand $inv.Name $inv.Tokens; return }
+        'Command'     { Invoke-CctCommand $inv.Name $inv.Tokens -HasTty $hasTty; return }
         'Error'       { Write-Error $inv.Message; return }
     }
 }

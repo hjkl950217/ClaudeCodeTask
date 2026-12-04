@@ -267,6 +267,24 @@ Describe '路由与帮助（clear 是命令式指令）' {
     It 'Parse 拒绝 clear 不认识的选项（不被共享层静默接受）' {
         { Parse-CctClearArgs @('-cc', '--json') } | Should -Throw
     }
+    It 'cct 入口把真实 TTY 状态透传给 clear（否则非交互安全分支永不触发）' {
+        # 根因回归：Cct.ps1 曾裸调 Invoke-CctCommand 不传 -HasTty，Command.ps1 默认 $true，
+        # 导致 Clear.ps1 的 `-not $HasTty -and -not $Yes` 恒假，非交互环境落到 Read-Host，
+        # 管道里的 y 会让 cct clear -cc 静默永久删除。这里断言 HasTty 能一路传到 handler。
+        $script:seenTty = $null
+        function Invoke-CctTtyProbe { param([string[]]$Tokens, [bool]$HasTty = $true) $script:seenTty = $HasTty }
+        $script:CctCommands['ttyprobe'] = 'Invoke-CctTtyProbe'
+        try {
+            # 走真实分发函数，模拟 Cct.ps1 的调用形态
+            Invoke-CctCommand 'ttyprobe' -Tokens @() -HasTty $false
+            $script:seenTty | Should -BeFalse
+            Invoke-CctCommand 'ttyprobe' -Tokens @() -HasTty $true
+            $script:seenTty | Should -BeTrue
+        } finally {
+            $script:CctCommands.Remove('ttyprobe')
+            Remove-Item Function:Invoke-CctTtyProbe -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 Describe '选择器删除支持：Get-CctDirDeletePlan / Test-CctDirInUse / Remove-CctDirToRecycleBin（第二十三轮）' {

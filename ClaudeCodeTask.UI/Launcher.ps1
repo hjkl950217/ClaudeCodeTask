@@ -145,12 +145,11 @@ function Invoke-CctTask {
         return [pscustomobject]@{ Started = $false; Command = $null; Location = (Get-Location).Path }
     }
 
-    # 1. 先切目录（发现 9：--resume 不会自动回原目录，必须先 Set-Location）
-    Set-Location -LiteralPath $targetDir
-
-    # 2. 组命令（决策 4/10；第二十六轮：交互式卡片统一用配置的启动命令，
+    # 1. 组命令（决策 4/10；第二十六轮：交互式卡片统一用配置的启动命令，
     #    与直接在该目录运行 claude-dc 完全一致。-Precise 仅给 `cct run -i <会话id>` 用，
     #    ID 精准，走 --resume 直达。）
+    #    组命令不依赖当前目录，放在 Set-Location 之前——DryRun 必须无副作用返回，
+    #    否则 `cct run --dry-run` 会切走调用者的工作目录且不还原（非交互式路径无回退）。
     $cmd = if ($Precise -and $Item.Kind -eq 'Session' -and $Item.SessionId) {
         $Config.resumeCommand -replace '\{sessionId\}', $Item.SessionId
     } else {
@@ -160,6 +159,9 @@ function Invoke-CctTask {
     if ($DryRun) {
         return [pscustomobject]@{ Started = $true; Command = $cmd; Location = $targetDir }
     }
+
+    # 2. 切目录（发现 9：--resume 不会自动回原目录，必须先 Set-Location）
+    Set-Location -LiteralPath $targetDir
 
     # spinner 文本带卡片名（反馈 3-2）
     $spinnerText = Get-CctSpinnerText $Item
